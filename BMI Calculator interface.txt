@@ -1,0 +1,286 @@
+import 'package:flutter/material.dart';
+import 'dart:math';
+
+void main() {
+  runApp(const BMICalculatorApp());
+}
+
+class BMICalculatorApp extends StatelessWidget {
+  const BMICalculatorApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'BMI Calculator',
+      theme: ThemeData(primarySwatch: Colors.blue),
+      home: const BMIScreen(),
+    );
+  }
+}
+
+enum WeightUnit { kg, lb }
+enum HeightUnit { cm, meter, ftIn }
+
+class BMIScreen extends StatefulWidget {
+  const BMIScreen({super.key});
+
+  @override
+  State<BMIScreen> createState() => _BMIScreenState();
+}
+
+class _BMIScreenState extends State<BMIScreen> {
+  // Weight
+  WeightUnit weightUnit = WeightUnit.kg;
+  final TextEditingController weightController = TextEditingController();
+
+  // Height
+  HeightUnit heightUnit = HeightUnit.cm;
+  final TextEditingController heightController = TextEditingController();
+  final TextEditingController feetController = TextEditingController();
+  final TextEditingController inchController = TextEditingController();
+
+  double? bmi;
+  String? category;
+  Color categoryColor = Colors.grey;
+
+  // show error
+  void showError(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  // calculate BMI
+  void calculateBMI() {
+    final weightText = weightController.text.trim();
+    if (weightText.isEmpty) {
+      showError("Weight cannot be empty");
+      return;
+    }
+    final weightValue = double.tryParse(weightText);
+    if (weightValue == null || weightValue <= 0) {
+      showError("Enter valid weight");
+      return;
+    }
+
+    double weightKg = weightValue;
+    if (weightUnit == WeightUnit.lb) {
+      weightKg = weightValue * 0.45359237; // convert lb to kg
+    }
+
+    double? heightMeters;
+    if (heightUnit == HeightUnit.cm || heightUnit == HeightUnit.meter) {
+      final hText = heightController.text.trim();
+      if (hText.isEmpty) {
+        showError("Height cannot be empty");
+        return;
+      }
+      final hVal = double.tryParse(hText);
+      if (hVal == null || hVal <= 0) {
+        showError("Enter valid height");
+        return;
+      }
+      if (heightUnit == HeightUnit.cm) {
+        heightMeters = hVal / 100.0;
+      } else {
+        heightMeters = hVal; // already in meters
+      }
+    } else {
+      final fText = feetController.text.trim();
+      final iText = inchController.text.trim();
+      if (fText.isEmpty && iText.isEmpty) {
+        showError("Enter ft/in values");
+        return;
+      }
+
+      final f = double.tryParse(fText.isEmpty ? "0" : fText);
+      final i = double.tryParse(iText.isEmpty ? "0" : iText);
+
+      if (f == null || i == null || f < 0 || i < 0) {
+        showError("Enter valid ft/in values");
+        return;
+      }
+
+      // carry if inch >= 12
+      double feet = f;
+      double inch = i;
+      if (inch >= 12) {
+        final extraFeet = inch ~/ 12;
+        feet += extraFeet;
+        inch = inch - extraFeet * 12;
+      }
+
+      final totalInches = feet * 12 + inch;
+      heightMeters = totalInches * 0.0254; // convert to meter
+    }
+
+    if (heightMeters == null || heightMeters <= 0) {
+      showError("Height error occurred");
+      return;
+    }
+
+    final result = weightKg / max(0.0001, heightMeters * heightMeters);
+    String cat;
+    Color col;
+
+    if (result < 18.5) {
+      cat = "Underweight";
+      col = Colors.blue;
+    } else if (result < 25) {
+      cat = "Normal";
+      col = Colors.green;
+    } else if (result < 30) {
+      cat = "Overweight";
+      col = Colors.orange;
+    } else {
+      cat = "Obese";
+      col = Colors.red;
+    }
+
+    setState(() {
+      bmi = double.parse(result.toStringAsFixed(1));
+      category = cat;
+      categoryColor = col;
+    });
+  }
+
+  // reset
+  void resetAll() {
+    weightController.clear();
+    heightController.clear();
+    feetController.clear();
+    inchController.clear();
+    bmi = null;
+    category = null;
+    setState(() {});
+  }
+
+  // UI Widgets
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text("BMI Calculator")),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          // weight input
+          const Text("Weight"),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: weightController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    hintText: "Enter weight",
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ToggleButtons(
+                isSelected: [weightUnit == WeightUnit.kg, weightUnit == WeightUnit.lb],
+                onPressed: (i) => setState(() => weightUnit = i == 0 ? WeightUnit.kg : WeightUnit.lb),
+                children: const [
+                  Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text("kg")),
+                  Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text("lb")),
+                ],
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 20),
+
+          const Text("Height"),
+          ToggleButtons(
+            isSelected: [
+              heightUnit == HeightUnit.cm,
+              heightUnit == HeightUnit.meter,
+              heightUnit == HeightUnit.ftIn
+            ],
+            onPressed: (i) => setState(() {
+              heightUnit = [HeightUnit.cm, HeightUnit.meter, HeightUnit.ftIn][i];
+            }),
+            children: const [
+              Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text("cm")),
+              Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text("m")),
+              Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text("ft + in")),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          if (heightUnit == HeightUnit.cm || heightUnit == HeightUnit.meter)
+            TextField(
+              controller: heightController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
+                hintText: heightUnit == HeightUnit.cm
+                    ? "Enter height in cm"
+                    : "Enter height in meters",
+              ),
+            ),
+
+          if (heightUnit == HeightUnit.ftIn)
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: feetController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(border: OutlineInputBorder(), hintText: "ft"),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: inchController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(border: OutlineInputBorder(), hintText: "in"),
+                  ),
+                ),
+              ],
+            ),
+
+          const SizedBox(height: 20),
+
+          ElevatedButton(
+            onPressed: calculateBMI,
+            style: ElevatedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
+            child: const Text("Calculate BMI"),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: resetAll,
+            style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 50)),
+            child: const Text("Reset All"),
+          ),
+
+          const SizedBox(height: 20),
+
+          if (bmi != null)
+            Card(
+              elevation: 3,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(children: [
+                  Row(
+                    children: [
+                      const Text("BMI Result", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      const Spacer(),
+                      Chip(
+                          backgroundColor: categoryColor.withOpacity(0.2),
+                          avatar: CircleAvatar(backgroundColor: categoryColor, radius: 8),
+                          label: Text(category!, style: TextStyle(color: categoryColor))),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(bmi!.toString(), style: const TextStyle(fontSize: 50, fontWeight: FontWeight.bold)),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
